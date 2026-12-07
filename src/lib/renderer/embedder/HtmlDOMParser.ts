@@ -727,7 +727,7 @@ function preprocessHtml(child: string) {
             child = preprocessCenter(child);
         }
     } catch (error) {
-        console.log(error);
+        console.error('[HtmlDOMParser] Error preprocessing HTML:', error);
     }
 
     return child;

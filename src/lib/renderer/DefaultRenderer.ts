@@ -3,6 +3,7 @@
 
 import MarkdownIt from 'markdown-it';
 import hljs from "highlight.js/lib/common";
+import sanitize from 'sanitize-html';
 import {SecurityChecker} from './security/SecurityChecker';
 import {HtmlDOMParser} from './embedder/HtmlDOMParser';
 import {Localization, type LocalizationOptions} from './Localization';
@@ -10,6 +11,47 @@ import type {RendererPlugin} from './plugins/RendererPlugin';
 import markdownItSpoiler from './plugins/SpoilerPlugin';
 import {PreliminarySanitizer} from './sanitization/PreliminarySanitizer';
 import {TagTransformingSanitizer, type PostContext} from './sanitization/TagTransformingSanitizer';
+import {StaticConfig} from './StaticConfig';
+
+// Embedder and postProcess plugin output is produced after the main sanitizer, so it gets a final pass.
+// Hosts must cover every iframe emitted by embedder/* and by the StaticConfig iframe whitelist.
+const OUTPUT_IFRAME_HOSTNAMES = [
+    'www.youtube.com',
+    'player.vimeo.com',
+    'player.twitch.tv',
+    'w.soundcloud.com',
+    'open.spotify.com',
+    '3speak.tv',
+    'platform.twitter.com'
+];
+
+const OUTPUT_SANITIZE_CONFIG: sanitize.IOptions = {
+    allowedTags: StaticConfig.sanitization.allowedTags,
+    allowedAttributes: {
+        iframe: ['src', 'width', 'height', 'frameborder', 'allowfullscreen', 'webkitallowfullscreen', 'mozallowfullscreen', 'sandbox', 'allow', 'referrerpolicy', 'loading'],
+        div: ['class', 'title', 'style'],
+        span: ['class'],
+        pre: ['class'],
+        td: ['style'],
+        th: ['style'],
+        img: ['src', 'alt'],
+        a: ['href', 'rel', 'title', 'class', 'target', 'id'],
+        ol: ['start']
+    },
+    allowedStyles: {
+        div: {
+            'overflow-x': [/^auto$/],
+            width: [/^100%$/],
+            display: [/^block$/]
+        },
+        td: {'text-align': [/^(?:right|center)$/]},
+        th: {'text-align': [/^(?:right|center)$/]}
+    },
+    allowedSchemes: ['http', 'https', 'hive'],
+    allowedIframeHostnames: OUTPUT_IFRAME_HOSTNAMES,
+    allowIframeRelativeUrls: false,
+    exclusiveFilter: (frame) => frame.tag === 'iframe' && !frame.attribs.src
+};
 
 /**
  * DefaultRenderer is a configurable HTML/Markdown renderer that provides:
@@ -132,6 +174,8 @@ export class DefaultRenderer {
         text = this.domParser.embedder.insertAssets(text);
         // Post-process with plugins
         text = this.runPluginPhase('postProcess', text);
+        // Final pass over embedder and plugin output, which bypassed the main sanitizer
+        text = this.sanitizeOutput(text);
         return text;
     }
     /**
@@ -216,6 +260,21 @@ export class DefaultRenderer {
         }
 
         return this.tagTransformingSanitizer.sanitize(text, postContext);
+    }
+
+    /**
+     * Light sanitization of the final output (after asset embedding and postProcess plugins)
+     * @param text - The rendered HTML text
+     * @returns HTML without scripts, on* handlers, non-http(s)/hive URLs and iframes outside the host whitelist
+     * @remarks
+     * Skipped when skipSanitization option is set to true, like the main sanitization pass.
+     */
+    private sanitizeOutput(text: string): string {
+        if (this.options.skipSanitization) {
+            return text;
+        }
+
+        return sanitize(text, OUTPUT_SANITIZE_CONFIG);
     }
     /**
      * Validates the renderer options
