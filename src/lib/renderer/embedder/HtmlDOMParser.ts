@@ -95,6 +95,7 @@ export class HtmlDOMParser {
             links: new Set(),
             communities: new Set()
         };
+        this.embedder.startDocument();
 
         try {
             const doc: Document = this.domParser.parseFromString(preprocessHtml(html), 'text/html');
@@ -719,6 +720,7 @@ function preprocessHtml(child: string) {
         if (typeof child === 'string') {
             const gist = extractMetadataFromEmbedCode(child);
             if (gist) {
+                // No embed token on purpose: gist.id is author-controlled, so this marker must never expand.
                 child = child.replace(regex.htmlReplacement, `~~~ embed:${gist.id} gist metadata:${Buffer.from(gist.fullId).toString('base64')} ~~~`);
             }
             child = preprocessDetails(child);

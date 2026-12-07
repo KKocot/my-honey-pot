@@ -15,7 +15,15 @@
  * DO NOT modify this regex without security review.
  * See: Issue #802, MR #815, MR #816 for security testing context.
  */
-const SAFE_EMBED_ID_PATTERN = /^([\w/?=.-]+) ([^ ]*) ~~~/;
+const SAFE_EMBED_ID_PATTERN = /^ ([\w/?=.-]+) ([a-z0-9]+) ~~~/;
+
+const EMBED_MARKER_OPEN = '~~~ embed:';
+
+// Fix wzorowany na @hiveio/content-renderer 2.3.2: a marker counts only with the per-document token
+// and outside of a tag, so "~~~ embed:" typed by the author stays plain text.
+function endsInsideTag(html: string): boolean {
+    return html.lastIndexOf('<') > html.lastIndexOf('>');
+}
 
 export abstract class AbstractEmbedder {
     public abstract type: string;
@@ -47,46 +55,49 @@ export abstract class AbstractEmbedder {
      *
      * @param id - The unique identifier for the embed
      * @param type - The type of embed (e.g., 'youtube', 'vimeo', etc.)
-     * @returns A formatted string in the format "~~~ embed:${id} ${type} ~~~"
+     * @param token - Per-document token from AssetEmbedder.startDocument()
+     * @returns A formatted string in the format "~~~ embed:${token} ${id} ${type} ~~~"
      */
-    public static getEmbedMarker(id: string, type: string) {
-        return `~~~ embed:${id} ${type} ~~~`;
+    public static getEmbedMarker(id: string, type: string, token: string) {
+        return `${EMBED_MARKER_OPEN}${token} ${id} ${type} ~~~`;
     }
 
     /**
      * Process and insert all embeds found in the input text using the provided embedders.
-     * Looks for embed markers in the format "~~~ embed:${id} ${type} ~~~" and replaces them
-     * with the processed embed content.
+     * Only markers carrying the given token, outside of a tag and with a registered type are
+     * replaced; every other occurrence of the token is dropped, so the output never contains it.
      *
      * @param embedders - Array of embedder instances that can process different types of embeds
      * @param input - The input text containing embed markers
      * @param size - Object containing width and height dimensions for the embed
+     * @param token - Per-document marker token; undefined returns the input unchanged
      * @returns The text with all embed markers replaced with their processed content
      */
-    public static insertAllEmbeds(embedders: AbstractEmbedder[], input: string, size: {width: number; height: number}): string {
-        const sections = [];
+    public static insertAllEmbeds(
+        embedders: AbstractEmbedder[],
+        input: string,
+        size: {width: number; height: number},
+        token: string | undefined
+    ): string {
+        if (!token || !input.includes(token)) return input;
 
-        // HtmlReady inserts ~~~ embed:${id} type ~~~
-        for (let section of input.split('~~~ embed:')) {
-            const match = section.match(SAFE_EMBED_ID_PATTERN);
+        const sections = input.split(token);
+        let output = sections[0] ?? '';
 
-            if (match && match.length >= 3) {
-                const id = match[1];
-                const type = match[2];
-                for (const embedder of embedders) {
-                    if (embedder.type == type) {
-                        sections.push(embedder.processEmbed(id, size));
-                        break;
-                    }
-                }
-                section = section.substring(`${id} ${type} ~~~`.length);
-                if (section === '') {
+        for (const section of sections.slice(1)) {
+            if (output.endsWith(EMBED_MARKER_OPEN) && !endsInsideTag(output)) {
+                const match = section.match(SAFE_EMBED_ID_PATTERN);
+                const embedder = match ? embedders.find((candidate) => candidate.type === match[2]) : undefined;
+                if (match && embedder) {
+                    output = output.slice(0, -EMBED_MARKER_OPEN.length) + embedder.processEmbed(match[1], size);
+                    output += section.slice(match[0].length);
                     continue;
                 }
             }
-            sections.push(section);
+            output += section;
         }
-        return sections.join('');
+        while (output.includes(token)) output = output.split(token).join('');
+        return output;
     }
 }
 

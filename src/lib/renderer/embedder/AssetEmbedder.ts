@@ -14,6 +14,7 @@ export class AssetEmbedder {
     private readonly options: AssetEmbedderOptions;
     private readonly localization: LocalizationOptions;
     private readonly embedders: AbstractEmbedder[];
+    private embedToken: string | undefined = undefined;
 
     public constructor(options: AssetEmbedderOptions, localization: LocalizationOptions) {
         AssetEmbedder.validate(options);
@@ -55,7 +56,20 @@ export class AssetEmbedder {
             width: this.options.width,
             height: this.options.height
         };
-        return this.insertMarkedEmbedsToRenderedOutput(input, size);
+        const output = this.insertMarkedEmbedsToRenderedOutput(input, size);
+        this.embedToken = undefined;
+        return output;
+    }
+
+    /**
+     * Starts a new document: generates a fresh marker token (12 random bytes, hex).
+     * Without a CSPRNG the token stays undefined and no embeds are created (fail-closed).
+     *
+     * @returns The token for markers of this document, or undefined when crypto is unavailable
+     */
+    public startDocument(): string | undefined {
+        this.embedToken = createEmbedToken();
+        return this.embedToken;
     }
 
     /**
@@ -69,7 +83,7 @@ export class AssetEmbedder {
      * @returns The processed string with embed markers replaced by actual embedded content
      */
     public insertMarkedEmbedsToRenderedOutput(input: string, size: {width: number; height: number}): string {
-        return AbstractEmbedder.insertAllEmbeds(this.embedders, input, size);
+        return AbstractEmbedder.insertAllEmbeds(this.embedders, input, size, this.embedToken);
     }
 
     public processTextNodeAndInsertEmbeds(node: Text): {links: string[]; images: string[]} {
@@ -78,12 +92,28 @@ export class AssetEmbedder {
         for (const embedder of this.embedders) {
             const metadata = embedder.getEmbedMetadata(node);
             if (metadata) {
-                node.data = node.data.replace(metadata.url, AbstractEmbedder.getEmbedMarker(metadata.id, embedder.type));
+                if (this.embedToken) {
+                    node.data = node.data.replace(metadata.url, AbstractEmbedder.getEmbedMarker(metadata.id, embedder.type, this.embedToken));
+                }
                 if (metadata.image) out.images.push(metadata.image);
                 if (metadata.link) out.links.push(metadata.link);
             }
         }
         return out;
+    }
+}
+
+const EMBED_TOKEN_BYTES = 12;
+
+// Fix wzorowany na @hiveio/content-renderer 2.3.2: the token is generated per document, never at module import.
+function createEmbedToken(): string | undefined {
+    try {
+        const cryptoApi: Crypto | undefined = globalThis.crypto;
+        if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') return undefined;
+        const bytes = cryptoApi.getRandomValues(new Uint8Array(EMBED_TOKEN_BYTES));
+        return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+        return undefined;
     }
 }
 
