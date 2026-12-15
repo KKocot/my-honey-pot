@@ -11,6 +11,7 @@ import type { BridgePost } from '@hiveio/workerbee/blog-logic'
 import { HIVE_USERNAME, HIVE_BLOG_URL, hive_avatar_url } from '../lib/config'
 import { fetch_single_post_or_throw, HiveUnavailableError } from '../lib/queries'
 import { load_and_prepare_config } from '../lib/config-pipeline'
+import { resolve_owner_permlink } from '../lib/resolve-owner-permlink'
 import { get_branding } from '../lib/branding'
 import { get_default_settings, type SettingsData } from '../components/admin/types'
 import { safe_url } from '../shared/formatters'
@@ -21,15 +22,7 @@ const owner = HIVE_USERNAME.toLowerCase()
 
 // Only the owner's posts are served ("permlink" or "@owner/permlink"); other authors and
 // community paths (community mode is off: is_community_mode() === false) are a real 404.
-function resolve_owner_permlink(slug: string): string | null {
-  const parts = slug.split('/')
-  if (parts.length === 1) return parts[0] || null
-  if (parts.length !== 2) return null
-  const url_author = parts[0].replace(/^@/, '').toLowerCase()
-  return url_author === owner && parts[1] ? parts[1] : null
-}
-
-const permlink = (owner && resolve_owner_permlink(Astro.params.slug ?? '')) || ''
+const permlink = (owner && resolve_owner_permlink(Astro.params.slug ?? '', owner)) || ''
 const author = owner
 
 let raw_post: BridgePost | null = null
