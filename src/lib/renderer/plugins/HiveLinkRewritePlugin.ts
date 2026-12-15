@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Krzysztof Kocot
 
+import { safe_relative_path } from "../../../shared/formatters/html";
 import type { RendererPlugin } from "./RendererPlugin";
 
 /**
@@ -36,7 +37,7 @@ const URL_TEXT_REGEX = new RegExp(
 );
 
 /**
- * Normalizes a Hive URL path to an internal path.
+ * Maps a Hive URL path to an internal path (unchecked, see normalize_path).
  *
  * Rules:
  * - `/@username/permlink` stays as-is
@@ -44,7 +45,7 @@ const URL_TEXT_REGEX = new RegExp(
  * - `/c/hive-123456` becomes `/hive-123456`
  * - `/trending/tag` stays as-is
  */
-function normalize_path(path: string): string {
+function map_hive_path(path: string): string {
   // Remove trailing slash
   const cleaned = path.replace(/\/$/, "") || "/";
 
@@ -83,6 +84,38 @@ function normalize_path(path: string): string {
   return cleaned;
 }
 
+function decode_entities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_m, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&sol;/gi, "/")
+    .replace(/&bsol;/gi, "\\")
+    .replace(/&amp;/gi, "&");
+}
+
+function decoded_variants(path: string): string[] | null {
+  try {
+    const entity_decoded = decode_entities(path);
+    return [path, entity_decoded, decodeURIComponent(entity_decoded)];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Internal path for a Hive URL path, or null when the result (also after
+ * entity/percent decoding) would be protocol-relative ("//host", "/\host").
+ */
+function normalize_path(path: string): string | null {
+  const variants = decoded_variants(path);
+  if (!variants) return null;
+  const internal = map_hive_path(path);
+  const candidates = [...variants, internal, ...(decoded_variants(internal) ?? [""])];
+  return candidates.every((candidate) => safe_relative_path(candidate) !== "")
+    ? internal
+    : null;
+}
+
 /**
  * Removes external link attributes (target, rel, class) from an anchor tag
  * since the link is now internal.
@@ -107,8 +140,9 @@ export class HiveLinkRewritePlugin implements RendererPlugin {
   postProcess(text: string): string {
     return text.replace(
       ANCHOR_REGEX,
-      (_match, attrs: string, path: string, link_text: string) => {
+      (match: string, attrs: string, path: string, link_text: string) => {
         const internal_path = normalize_path(path);
+        if (internal_path === null) return match;
         const cleaned_attrs = strip_external_attrs(attrs);
 
         // Replace href in attributes

@@ -155,6 +155,43 @@ describe('output re-sanitization: regressions on legitimate output', () => {
     expect((external[0].attrs.class ?? '').split(/\s+/)).toContain('link-external')
   })
 
+  it.each([
+    ['https://peakd.com//evil.com/x'],
+    ['https://peakd.com/\\evil.com/x'],
+  ])('does not rewrite %s into a protocol-relative link', (url) => {
+    const html = renderPostBody(`[go](${url})`)
+
+    const anchors = links(html).filter((a) => a.attrs.href !== undefined)
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0].attrs.href.startsWith('//')).toBe(false)
+    expect(anchors[0].attrs.href.startsWith('/\\')).toBe(false)
+    expect(anchors[0].attrs.rel ?? '').toContain('noopener')
+    expect(anchors[0].attrs.target).toBe('_blank')
+    expect((anchors[0].attrs.class ?? '').split(/\s+/)).toContain('link-external')
+  })
+
+  it.each([
+    ['https://peakd.com//evil.com/x'],
+    ['https://peakd.com/\\evil.com/x'],
+    ['https://peakd.com/&#47;evil.com/x'],
+    ['https://peakd.com/%2Fevil.com/x'],
+    ['https://peakd.com/%5Cevil.com/x'],
+  ])('HiveLinkRewritePlugin leaves %s external with its rel/target/class', (url) => {
+    const input = `<a href="${url}" rel="nofollow noopener" target="_blank" class="link-external">go</a>`
+
+    expect(new HiveLinkRewritePlugin().postProcess(input)).toBe(input)
+  })
+
+  it('still rewrites a regular peakd post link to a relative internal path', () => {
+    const html = renderPostBody('[post](https://peakd.com/@user/post)')
+
+    const anchors = links(html).filter((a) => a.attrs.href !== undefined)
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0].attrs.href).toBe('/@user/post')
+    expect(anchors[0].attrs.target).toBeUndefined()
+    expect((anchors[0].attrs.class ?? '').split(/\s+/)).not.toContain('link-external')
+  })
+
   it('keeps the TablePlugin scroll wrapper style', () => {
     const html = renderPostBody('| a | b |\n| --- | --- |\n| 1 | 2 |')
 
