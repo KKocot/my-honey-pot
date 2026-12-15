@@ -3,7 +3,6 @@
 
 import { QueryClient } from "@tanstack/solid-query";
 import {
-  configureEndpoints,
   DataProvider,
   getWax,
   resetWax,
@@ -18,10 +17,7 @@ import {
   type CommentSortOption,
   type IPaginationCursor,
 } from "@hiveio/workerbee/blog-logic";
-import { HIVE_API_ENDPOINTS } from "./config";
-// Configure workerbee to use our custom Hive API endpoints
-// This must be called before the first getWax() call
-configureEndpoints(HIVE_API_ENDPOINTS);
+import { ensure_workerbee_endpoints } from "./node-endpoint";
 
 // ============================================
 // Hive availability: timeout + typed error
@@ -54,7 +50,7 @@ export async function with_hive_timeout<T>(
     }, timeout_ms);
   });
   try {
-    return await Promise.race([hive_call(), deadline]);
+    return await Promise.race([ensure_workerbee_endpoints().then(hive_call), deadline]);
   } catch (error) {
     if (error instanceof HiveUnavailableError || is_hive_not_found(error)) throw error;
     throw new HiveUnavailableError(operation, { cause: error });

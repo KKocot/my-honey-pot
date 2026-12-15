@@ -19,18 +19,29 @@ describe('SpotifyEmbedder.processEmbed', () => {
     const html = embedder.processEmbed(id, SIZE)
     const tokens = (iframe_attr(html, 'sandbox') ?? '').split(/\s+/).filter(Boolean)
 
-    expect(iframe_attr(html, 'src')).toBe(`https://open.spotify.com/${id}`)
+    const src = iframe_attr(html, 'src')
+
+    expect(src).toBe(`https://open.spotify.com/${id}`)
+    expect(src?.startsWith('https://open.spotify.com/embed')).toBe(true)
     expect(tokens.sort()).toEqual(['allow-popups', 'allow-presentation', 'allow-same-origin', 'allow-scripts'])
     expect(tokens).not.toContain('allow-top-navigation')
+    expect(tokens).not.toContain('allow-forms')
+    expect(tokens).not.toContain('allow-modals')
   })
 
-  it('grants encrypted-media without camera, microphone or geolocation', () => {
+  it('grants exactly autoplay, clipboard-write and encrypted-media', () => {
     const html = embedder.processEmbed('embed/track/4iV5W9uYEdYUVa79Axb7Rh', SIZE)
-    const features = (iframe_attr(html, 'allow') ?? '').split(';').map((f) => f.trim())
+    const features = (iframe_attr(html, 'allow') ?? '').split(';').map((f) => f.trim()).filter(Boolean)
 
-    expect(features).toContain('encrypted-media')
+    expect(features.sort()).toEqual(['autoplay', 'clipboard-write', 'encrypted-media'])
     for (const forbidden of ['camera', 'microphone', 'geolocation']) {
       expect(features).not.toContain(forbidden)
     }
+  })
+
+  it('does not leak the referrer to Spotify', () => {
+    const html = embedder.processEmbed('embed/track/4iV5W9uYEdYUVa79Axb7Rh', SIZE)
+
+    expect(iframe_attr(html, 'referrerpolicy')).toBe('no-referrer')
   })
 })

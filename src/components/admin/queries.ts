@@ -11,7 +11,6 @@ import { load_and_prepare_config } from '../../lib/config-pipeline'
 // Note: setHasUnsavedChanges is defined in store.ts and re-exported here
 import { setHasUnsavedChanges } from './store'
 import {
-  configureEndpoints,
   DataProvider,
   getWax,
   withRetry,
@@ -23,11 +22,8 @@ import {
   type BridgePost,
   type NaiAsset,
 } from '@hiveio/workerbee/blog-logic'
-import { HIVE_API_ENDPOINTS } from '../../lib/config'
+import { ensure_workerbee_endpoints } from '../../lib/node-endpoint'
 import { is_dark_color } from '../../shared/utils/color'
-
-// Configure workerbee to use our custom Hive API endpoints
-configureEndpoints(HIVE_API_ENDPOINTS)
 import { formatCompactNumber } from '../../shared/formatters'
 
 // ============================================
@@ -337,7 +333,7 @@ async function fetchHivePreviewData(username: string, postsPerPage: number): Pro
   if (!username) return null
 
   try {
-    // Initialize Blog Logic DataProvider
+    await ensure_workerbee_endpoints()
     const chain = await getWax()
     const dataProvider = new DataProvider(chain)
 

@@ -2,20 +2,16 @@
 // Copyright (C) 2026 Krzysztof Kocot
 
 import { ReplyOperation } from '@hiveio/wax'
-import { configureEndpoints, DataProvider, getWax } from '@hiveio/workerbee/blog-logic'
+import { DataProvider, getWax } from '@hiveio/workerbee/blog-logic'
 import {
   CONFIG_PARENT_AUTHOR,
   CONFIG_PARENT_PERMLINK,
-  HIVE_API_ENDPOINTS,
   APPEARANCE_CONFIG_TYPE,
   APPEARANCE_CONFIG_PREFIX,
   LEGACY_CONFIG_APP,
 } from '../../lib/config'
 import { get_broadcast_chain } from '../../lib/broadcast-chain'
-
-// Configure workerbee to use our custom Hive API endpoints
-configureEndpoints(HIVE_API_ENDPOINTS)
-
+import { ensure_workerbee_endpoints } from '../../lib/node-endpoint'
 import { sign_transaction } from '../../lib/transaction-signer'
 import type { SettingsData } from './types/index'
 import { defaultSettings } from './types/index'
@@ -41,6 +37,7 @@ interface ExistingConfigResult {
  */
 async function findExistingConfig(username: string): Promise<ExistingConfigResult | null> {
   try {
+    await ensure_workerbee_endpoints()
     const chain = await getWax()
     const dataProvider = new DataProvider(chain)
 

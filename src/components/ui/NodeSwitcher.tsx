@@ -29,22 +29,26 @@ async function apply_endpoint(url: string): Promise<void> {
   const [
     { setOnlineClientRpcEndpoint },
     { reset_broadcast_chain },
-    { configureEndpoints },
+    { select_workerbee_endpoint },
   ] = await Promise.all([
     import("../../lib/hbauth-service"),
     import("../../lib/broadcast-chain"),
+    import("../../lib/node-endpoint"),
+    // Preloaded so select_workerbee_endpoint cannot fail on a chunk load after persisting
     import("@hiveio/workerbee/blog-logic"),
   ]);
 
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(url));
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(url));
+  } catch (error) {
+    // Blocked storage: the switch still applies to this page load, it just won't persist.
+    console.warn("NodeSwitcher: selected node endpoint not persisted", error);
+  }
 
   // wax broadcast chain is re-created from the persisted endpoint on next use
   reset_broadcast_chain();
   // workerbee chain: selected endpoint first, the remaining ones stay as fallback
-  configureEndpoints([
-    url,
-    ...HIVE_API_ENDPOINTS.filter((endpoint) => endpoint !== url),
-  ]);
+  await select_workerbee_endpoint(url);
 
   try {
     setOnlineClientRpcEndpoint(url);
