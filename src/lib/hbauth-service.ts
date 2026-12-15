@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Krzysztof Kocot
 
-import { OnlineClient, OfflineClient, type ClientOptions } from '@hiveio/hb-auth';
+import {
+  OnlineClient,
+  OfflineClient,
+  type AuthStatus,
+  type ClientOptions,
+  type KeyAuthorityType,
+} from '@hiveio/hb-auth';
 import { HIVE_CHAIN_ID, HIVE_API_ENDPOINT } from './config';
 import { SESSION_TIMEOUT_MS } from '../components/auth/auth-store';
 
@@ -28,29 +34,36 @@ function getWorkerUrl(): string {
 // Client Options
 // ============================================================================
 
-/**
- * Get default client options for Hbauth
- * Checks localStorage for user-selected node endpoint
- */
-function getDefaultClientOptions(): ClientOptions {
-  let node: string | undefined = undefined;
+/** Same key NodeSwitcher.tsx persists the user-selected node under */
+const NODE_STORAGE_KEY = 'hive-node-endpoint';
 
-  // Check if user has selected a custom node in localStorage
-  if (typeof window === 'object' && window.localStorage) {
-    const storedNode = window.localStorage.getItem('hive-node-endpoint');
-    if (storedNode) {
-      try {
-        node = JSON.parse(storedNode);
-      } catch (err) {
-        console.error('Error parsing stored hive-node-endpoint from localStorage:', err);
-      }
-    }
+function isHttpsUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
   }
+}
 
+/** localStorage access throws in sandboxed iframes / blocked storage, so every step is guarded */
+function readStoredNodeEndpoint(): string | undefined {
+  if (typeof window !== 'object') return undefined;
+  try {
+    const raw = window.localStorage?.getItem(NODE_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed: unknown = JSON.parse(raw);
+    return isHttpsUrl(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function getDefaultClientOptions(): ClientOptions {
   return {
     sessionTimeout: HBAUTH_SESSION_TIMEOUT_S,
     chainId: HIVE_CHAIN_ID,
-    node: node || HIVE_API_ENDPOINT,
+    node: readStoredNodeEndpoint() ?? HIVE_API_ENDPOINT,
     workerUrl: getWorkerUrl(),
   };
 }
@@ -125,30 +138,26 @@ export function getOnlineClient(): Promise<OnlineClient> {
 }
 
 /**
- * Interface for the internal structure of OnlineClient
- * Used to access hiveChain.api.endpointUrl property
+ * hb-auth keeps its own wax 1.28 chain (protected `hiveChain`); the app runs wax 2, so only
+ * this structural shape is trusted and only a string crosses the boundary.
  */
-interface OnlineClientWithHiveChain {
-  hiveChain: {
-    api: {
-      endpointUrl: string;
-    };
-  };
+interface HbAuthChainApi {
+  endpointUrl: string;
 }
 
-/**
- * Type guard to check if an object has the hiveChain structure
- */
-function hasHiveChainApi(client: unknown): client is OnlineClientWithHiveChain {
-  if (typeof client !== 'object' || client === null) return false;
-  if (!('hiveChain' in client)) return false;
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
 
-  const hiveChain = (client as { hiveChain: unknown }).hiveChain;
-  if (typeof hiveChain !== 'object' || hiveChain === null) return false;
-  if (!('api' in hiveChain)) return false;
+function isHbAuthChainApi(value: unknown): value is HbAuthChainApi {
+  return isObject(value) && 'endpointUrl' in value && typeof value.endpointUrl === 'string';
+}
 
-  const api = (hiveChain as { api: unknown }).api;
-  return typeof api === 'object' && api !== null;
+function getHbAuthChainApi(client: unknown): HbAuthChainApi | undefined {
+  if (!isObject(client) || !('hiveChain' in client)) return undefined;
+  const { hiveChain } = client;
+  if (!isObject(hiveChain) || !('api' in hiveChain)) return undefined;
+  return isHbAuthChainApi(hiveChain.api) ? hiveChain.api : undefined;
 }
 
 /**
@@ -160,12 +169,54 @@ export function setOnlineClientRpcEndpoint(newEndpoint: string): void {
     throw new Error('OnlineClient is not initialized yet. Call initOnlineClient() first.');
   }
 
-  if (!hasHiveChainApi(onlineClient)) {
+  const chainApi = getHbAuthChainApi(onlineClient);
+  if (!chainApi) {
     throw new Error('OnlineClient does not have the expected hiveChain.api structure.');
   }
 
-  // Update the endpoint on the underlying hive chain
-  onlineClient.hiveChain.api.endpointUrl = newEndpoint;
+  chainApi.endpointUrl = newEndpoint;
+}
+
+// ============================================================================
+// Result Guards (hb-auth boundary)
+// ============================================================================
+
+/** Checks the `AuthStatus` shape returned by hb-auth `authenticate` / `register` */
+export function isAuthStatus(value: unknown): value is AuthStatus {
+  return isObject(value) && 'ok' in value && typeof value.ok === 'boolean';
+}
+
+/** Checks a hex signature string returned by hb-auth `sign` */
+export function isSignature(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && /^[0-9a-f]+$/i.test(value);
+}
+
+/** Signs a transaction digest; only strings cross into hb-auth, never wax 2 objects */
+export async function signDigest(
+  username: string,
+  digest: string,
+  keyType: KeyAuthorityType,
+): Promise<string> {
+  const client = await getOnlineClient();
+  const signature: unknown = await client.sign(username, digest, keyType);
+  if (!isSignature(signature)) {
+    throw new Error('hb-auth returned an invalid signature.');
+  }
+  return signature;
+}
+
+/** Authenticates a registered user and validates the returned status shape */
+export async function authenticateUser(
+  username: string,
+  password: string,
+  keyType: KeyAuthorityType,
+): Promise<AuthStatus> {
+  const client = await getOnlineClient();
+  const status: unknown = await client.authenticate(username, password, keyType);
+  if (!isAuthStatus(status)) {
+    throw new Error('hb-auth returned an unexpected authentication status.');
+  }
+  return status;
 }
 
 // ============================================================================

@@ -9,12 +9,15 @@ const CUSTOM_VALUE = "__custom__";
 
 /** Read stored endpoint from localStorage */
 function read_stored_endpoint(): string | null {
-  if (typeof window !== "object" || !window.localStorage) return null;
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) return null;
+  if (typeof window !== "object") return null;
   try {
-    return JSON.parse(raw) as string;
+    const raw = window.localStorage?.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "string" ? parsed : null;
   } catch {
+    // The parse error message echoes the stored value, so only the context is logged.
+    console.error("NodeSwitcher: stored node endpoint is unreadable, using default");
     return null;
   }
 }
@@ -23,30 +26,37 @@ function read_stored_endpoint(): string | null {
 async function apply_endpoint(url: string): Promise<void> {
   // Lazy: wax/hb-auth stay out of the island bundle. Clients keep the old endpoint until this
   // resolves; persisting only afterwards keeps localStorage and runtime in sync if it rejects.
-  const [{ setOnlineClientRpcEndpoint }, { reset_broadcast_chain }] =
-    await Promise.all([
-      import("../../lib/hbauth-service"),
-      import("../../lib/broadcast-chain"),
-    ]);
+  const [
+    { setOnlineClientRpcEndpoint },
+    { reset_broadcast_chain },
+    { configureEndpoints },
+  ] = await Promise.all([
+    import("../../lib/hbauth-service"),
+    import("../../lib/broadcast-chain"),
+    import("@hiveio/workerbee/blog-logic"),
+  ]);
 
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(url));
 
+  // wax broadcast chain is re-created from the persisted endpoint on next use
+  reset_broadcast_chain();
+  // workerbee chain: selected endpoint first, the remaining ones stay as fallback
+  configureEndpoints([
+    url,
+    ...HIVE_API_ENDPOINTS.filter((endpoint) => endpoint !== url),
+  ]);
+
   try {
     setOnlineClientRpcEndpoint(url);
-  } catch {
-    // Client may not be initialized yet -- ignore
+  } catch (error) {
+    // Not initialized yet is fine: hbauth-service reads the stored endpoint on init.
+    console.error("NodeSwitcher: HB-Auth client endpoint not updated", error);
   }
-
-  reset_broadcast_chain();
 }
 
 /** Extract hostname from a URL for display */
 function display_name(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
+  return URL.canParse(url) ? new URL(url).hostname : url;
 }
 
 export default function NodeSwitcher() {

@@ -9,6 +9,8 @@
 
 import createBeekeeper, {
   type IBeekeeperInstance,
+  type IBeekeeperSession,
+  type IBeekeeperUnlockedWallet,
   type TSignature,
 } from "@hiveio/beekeeper";
 import { KEYCHAIN_MANAGED_MARKER } from "../components/auth/constants";
@@ -30,9 +32,20 @@ export function is_valid_wif(wif: string): boolean {
   return wif.startsWith("5") && wif.length === 51;
 }
 
+/** Message of every error thrown by `sign_with_wif`; never carries the key or beekeeper details. */
+export const WIF_SIGNING_ERROR = "Signing with the provided private key failed.";
+
+function ignore_cleanup_error(cleanup: () => void): void {
+  try {
+    cleanup();
+  } catch {
+    // Cleanup errors must not replace the generic error nor surface beekeeper messages.
+  }
+}
+
 /**
  * Sign a transaction digest with a raw WIF key using beekeeper (in-memory).
- * Caller is responsible for ensuring `wif` is a valid WIF string.
+ * Any failure is rethrown as `Error(WIF_SIGNING_ERROR)` without `cause`, so the WIF cannot leak to the UI.
  *
  * @returns hex signature string compatible with `tx.addSignature()`
  */
@@ -41,21 +54,29 @@ export async function sign_with_wif(
   sig_digest: string
 ): Promise<TSignature> {
   let bk: IBeekeeperInstance | null = null;
+  let session: IBeekeeperSession | null = null;
+  let wallet: IBeekeeperUnlockedWallet | null = null;
 
   try {
-    bk = await createBeekeeper({ inMemory: true });
-    const session = bk.createSession(crypto.randomUUID());
-    const { wallet } = await session.createWallet("wif_signer", undefined, true);
+    bk = await createBeekeeper({ inMemory: true, enableLogs: false });
+    session = bk.createSession(crypto.randomUUID());
+    ({ wallet } = await session.createWallet("wif_signer", undefined, true));
     const public_key = await wallet.importKey(wif);
-    const signature = await wallet.signDigest(public_key, sig_digest);
-
-    // Cleanup
-    session.close();
-
-    return signature;
+    return wallet.signDigest(public_key, sig_digest);
+  } catch {
+    throw new Error(WIF_SIGNING_ERROR);
   } finally {
-    if (bk) {
-      await bk.delete();
+    const opened_wallet = wallet;
+    const opened_session = session;
+    const instance = bk;
+    if (opened_wallet) ignore_cleanup_error(() => opened_wallet.close());
+    if (opened_session) ignore_cleanup_error(() => opened_session.close());
+    if (instance) {
+      try {
+        await instance.delete();
+      } catch {
+        // Same rule as ignore_cleanup_error: the generic error stays the only one surfaced.
+      }
     }
   }
 }
