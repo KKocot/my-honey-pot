@@ -9,7 +9,7 @@
 
 import type { ISignatureTransaction } from "@hiveio/wax";
 import KeychainProvider from "@hiveio/wax-signers-keychain";
-import { getOnlineClient } from "./hbauth-service";
+import { getOnlineClient, signDigest } from "./hbauth-service";
 import { is_raw_wif, sign_with_wif } from "./wif-signer";
 import { KEYCHAIN_MANAGED_MARKER } from "../components/auth/constants";
 
@@ -51,6 +51,6 @@ export async function sign_transaction(
     );
   }
   const digest = tx.sigDigest;
-  const signature = await auth_client.sign(username, digest, "posting");
+  const signature = await signDigest(username, digest, "posting");
   tx.addSignature(signature);
 }

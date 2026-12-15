@@ -37,6 +37,10 @@ npm-debug.log*
 playwright-report/
 test-results/
 tests/screenshots/
+.playwright-cli/
+
+# Beekeeper default wallet storage (Node.js)
+storage_root-node/
 
 # Vitest
 .vitest/

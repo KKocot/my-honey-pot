@@ -2,7 +2,10 @@
 // Copyright (C) 2026 Krzysztof Kocot
 
 import { createHash } from "node:crypto";
-import { afterEach, beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
 import { createWaxFoundation, type IWaxBaseInterface } from "@hiveio/wax";
 import createBeekeeper, {
   type IBeekeeperInstance,
@@ -28,6 +31,7 @@ const INVALID_WIF = "5JinvalidWifKeyThatIsFiftyOneCharsLong000000000000";
 
 let wax: IWaxBaseInterface;
 let real_create_beekeeper: typeof createBeekeeper;
+let storage_root: string;
 
 /** Wraps the next beekeeper instance created by sign_with_wif with call-through spies. */
 function spy_on_next_beekeeper(
@@ -36,7 +40,7 @@ function spy_on_next_beekeeper(
   const spies: BeekeeperSpies = { wallet_close: [], session_close: [], instance_delete: [] };
 
   vi.mocked(createBeekeeper).mockImplementationOnce(async (options) => {
-    const instance = await real_create_beekeeper(options);
+    const instance = await real_create_beekeeper({ ...options, storageRoot: storage_root });
     spies.instance_delete.push(vi.spyOn(instance, "delete"));
 
     const create_session = instance.createSession.bind(instance);
@@ -71,6 +75,7 @@ function expect_all_closed(spies: BeekeeperSpies): void {
 }
 
 beforeAll(async () => {
+  storage_root = mkdtempSync(join(tmpdir(), "mhp-wif-signer-"));
   wax = await createWaxFoundation();
   const actual = await vi.importActual<typeof import("@hiveio/beekeeper")>("@hiveio/beekeeper");
   real_create_beekeeper = actual.default;
@@ -78,6 +83,10 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  rmSync(storage_root, { recursive: true, force: true });
 });
 
 describe("sign_with_wif", () => {

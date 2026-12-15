@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Krzysztof Kocot
 
 import { createSignal, Show, For, onMount } from "solid-js";
-import { getOnlineClient } from "../../lib/hbauth-service";
+import { authenticateUser, getOnlineClient } from "../../lib/hbauth-service";
 import type { OnlineClient, AuthUser as HBAuthUser } from "@hiveio/hb-auth";
 import { HBAUTH_MANAGED_MARKER, is_valid_wif } from "../../lib/wif-signer";
 import { IS_NOT_MAINNET } from "../../lib/config";
@@ -138,7 +138,7 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
     setError(null);
 
     try {
-      const auth_status = await client.authenticate(user, pass, key_type);
+      const auth_status = await authenticateUser(user, pass, key_type);
       if (!auth_status.ok) {
         throw new Error("Authentication failed");
       }
@@ -214,7 +214,7 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
       setPrivateKey("");
       setError(null);
 
-      const auth_status = await client.authenticate(user, pass, key_type);
+      const auth_status = await authenticateUser(user, pass, key_type);
       if (auth_status.ok) {
         props.onSuccess?.({
           username: user,

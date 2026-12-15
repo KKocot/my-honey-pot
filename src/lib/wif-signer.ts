@@ -60,7 +60,9 @@ export async function sign_with_wif(
   try {
     bk = await createBeekeeper({ inMemory: true, enableLogs: false });
     session = bk.createSession(crypto.randomUUID());
-    ({ wallet } = await session.createWallet("wif_signer", undefined, true));
+    // Without an explicit password beekeeper drops the temporary flag and persists the wallet file,
+    // so the next call collides on the existing name and nothing is opened to close.
+    ({ wallet } = await session.createWallet("wif_signer", crypto.randomUUID(), true));
     const public_key = await wallet.importKey(wif);
     return wallet.signDigest(public_key, sig_digest);
   } catch {
