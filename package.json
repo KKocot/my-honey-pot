@@ -6,7 +6,7 @@
   "author": "Krzysztof Kocot <k.kocot0@gmail.com>",
   "packageManager": "pnpm@10.34.6",
   "engines": {
-    "node": "26.x"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "astro dev --port 4326",
