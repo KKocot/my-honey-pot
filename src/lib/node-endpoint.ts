@@ -5,7 +5,24 @@ import { HIVE_API_ENDPOINT, HIVE_API_ENDPOINTS } from "./config";
 
 const NODE_STORAGE_KEY = 'hive-node-endpoint';
 
-function read_stored_endpoint(): string | null {
+function is_https_url(value: string): boolean {
+  return URL.canParse(value) && new URL(value).protocol === 'https:';
+}
+
+/** Persist the user-selected https node; false when rejected (non-https) or storage is unavailable. */
+export function write_stored_endpoint(url: string): boolean {
+  if (typeof window !== 'object' || !is_https_url(url)) return false;
+  try {
+    if (!window.localStorage) return false;
+    window.localStorage.setItem(NODE_STORAGE_KEY, JSON.stringify(url));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** User-selected https node from localStorage, or null when absent/invalid. */
+export function read_stored_endpoint(): string | null {
   if (typeof window !== 'object') return null;
   // localStorage access throws in Safari private mode / blocked storage; malformed values also land here
   try {

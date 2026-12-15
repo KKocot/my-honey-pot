@@ -8,7 +8,8 @@ import {
   type ClientOptions,
   type KeyAuthorityType,
 } from '@hiveio/hb-auth';
-import { HIVE_CHAIN_ID, HIVE_API_ENDPOINT } from './config';
+import { HIVE_CHAIN_ID } from './config';
+import { get_current_endpoint } from './node-endpoint';
 import { SESSION_TIMEOUT_MS } from '../components/auth/auth-store';
 
 // ============================================================================
@@ -34,36 +35,11 @@ function getWorkerUrl(): string {
 // Client Options
 // ============================================================================
 
-/** Same key NodeSwitcher.tsx persists the user-selected node under */
-const NODE_STORAGE_KEY = 'hive-node-endpoint';
-
-function isHttpsUrl(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-/** localStorage access throws in sandboxed iframes / blocked storage, so every step is guarded */
-function readStoredNodeEndpoint(): string | undefined {
-  if (typeof window !== 'object') return undefined;
-  try {
-    const raw = window.localStorage?.getItem(NODE_STORAGE_KEY);
-    if (!raw) return undefined;
-    const parsed: unknown = JSON.parse(raw);
-    return isHttpsUrl(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function getDefaultClientOptions(): ClientOptions {
   return {
     sessionTimeout: HBAUTH_SESSION_TIMEOUT_S,
     chainId: HIVE_CHAIN_ID,
-    node: readStoredNodeEndpoint() ?? HIVE_API_ENDPOINT,
+    node: get_current_endpoint(),
     workerUrl: getWorkerUrl(),
   };
 }

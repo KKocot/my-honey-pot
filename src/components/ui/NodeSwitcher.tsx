@@ -3,24 +3,9 @@
 
 import { createSignal, Show, For, onMount, onCleanup } from "solid-js";
 import { HIVE_API_ENDPOINTS } from "../../lib/config";
+import { read_stored_endpoint, write_stored_endpoint } from "../../lib/node-endpoint";
 
-const STORAGE_KEY = "hive-node-endpoint";
 const CUSTOM_VALUE = "__custom__";
-
-/** Read stored endpoint from localStorage */
-function read_stored_endpoint(): string | null {
-  if (typeof window !== "object") return null;
-  try {
-    const raw = window.localStorage?.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "string" ? parsed : null;
-  } catch {
-    // The parse error message echoes the stored value, so only the context is logged.
-    console.error("NodeSwitcher: stored node endpoint is unreadable, using default");
-    return null;
-  }
-}
 
 /** Save endpoint to localStorage and update runtime clients; throws if the client chunks fail to load */
 async function apply_endpoint(url: string): Promise<void> {
@@ -38,11 +23,9 @@ async function apply_endpoint(url: string): Promise<void> {
     import("@hiveio/workerbee/blog-logic"),
   ]);
 
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(url));
-  } catch (error) {
+  if (!write_stored_endpoint(url)) {
     // Blocked storage: the switch still applies to this page load, it just won't persist.
-    console.warn("NodeSwitcher: selected node endpoint not persisted", error);
+    console.warn("NodeSwitcher: selected node endpoint not persisted");
   }
 
   // wax broadcast chain is re-created from the persisted endpoint on next use
