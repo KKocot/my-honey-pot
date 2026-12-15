@@ -6,15 +6,14 @@
 // ============================================
 // Validates config loaded from Hive blockchain.
 // Intentionally loose on complex nested objects (CardLayout, PageLayout)
-// to avoid breaking on future schema changes. Uses passthrough()
+// to avoid breaking on future schema changes. Uses z.looseObject()
 // for forward compatibility with new fields.
 
 import { z } from "zod";
 import { POSTS_PER_PAGE_MIN, POSTS_PER_PAGE_MAX, MAX_PINNED_POSTS } from "./settings";
 
 /** Schema for settings data loaded from blockchain */
-export const settings_schema = z
-  .object({
+export const settings_schema = z.looseObject({
     // Core identity
     hiveUsername: z.string().optional().default(""),
     siteTheme: z.string().optional().default("light"),
@@ -163,8 +162,7 @@ export const settings_schema = z
     // Footer settings
     footer_text: z.string().max(500).optional(),
 
-  })
-  .passthrough();
+  });
 
 /** Type inferred from the Zod schema (after parsing with defaults applied) */
 export type SettingsDataParsed = z.infer<typeof settings_schema>;

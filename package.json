@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@astrojs/node": "^11.1.6",
+    "@astrojs/runtime": "0.1.4",
     "@astrojs/solid-js": "^7.0.2",
     "@astrojs/vercel": "^11.0.11",
     "@codemirror/commands": "^6.10.3",
@@ -41,15 +42,15 @@
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/solid-query": "^5.90.20",
     "@xmldom/xmldom": "^0.8.15",
-    "astro": "^7.3.5",
-    "dompurify": "^3.4.16",
+    "astro": "7.5.1",
+    "dompurify": "3.5.1",
     "highlight.js": "^11.11.1",
     "lucide-solid": "^0.563.0",
-    "markdown-it": "^14.3.2",
+    "markdown-it": "14.3.3",
     "sanitize-html": "^2.18.0",
     "solid-js": "^1.9.13",
     "tailwindcss": "^4.3.3",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",
@@ -67,9 +68,9 @@
     "overrides": {
       "seroval": "^1.6.3",
       "@xmldom/xmldom": "^0.8.15",
-      "dompurify": "^3.4.16",
+      "dompurify": "3.5.1",
       "linkify-it": "^5.0.2",
-      "tar": "^7.5.22",
+      "tar": "8.0.2",
       "brace-expansion@>=4": "^5.0.12",
       "browserslist": "^4.29.3",
       "nanoid@<4": "^3.3.20",
@@ -81,7 +82,8 @@
       "http-cache-semantics": "^4.3.0",
       "@babel/core": "^7.29.7",
       "baseline-browser-mapping": "^2.11.27",
-      "ajv@<7": "^6.15.0"
+      "ajv@<7": "^6.15.0",
+      "@vercel/cli-config>zod": "4.6.7"
     }
   }
 }
