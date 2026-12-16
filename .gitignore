@@ -38,6 +38,9 @@ playwright-report/
 test-results/
 tests/screenshots/
 .playwright-cli/
+storage-state-*.json
+*.auth-state.json
+auth.json
 
 # Beekeeper default wallet storage (Node.js)
 storage_root-node/
