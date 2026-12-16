@@ -11,6 +11,7 @@ import { HIVE_USERNAME, hive_avatar_url } from '../lib/config'
 import { is_dark_color } from '../shared/utils/color'
 import { build_canonical_url, get_site_base } from '../lib/site-url'
 import { safe_relative_path, safe_url } from '../shared/formatters'
+import { serialize_json_ld } from '../lib/post-seo'
 
 interface SettingsWithTheme {
   siteTheme?: string
@@ -21,6 +22,11 @@ interface Props {
   title: string
   description?: string
   ogImage?: string
+  ogType?: 'website' | 'article'
+  /** UTC ISO timestamp, emitted as article:published_time */
+  publishedTime?: string
+  /** Structured data object rendered as an inline application/ld+json block */
+  jsonLd?: object
   /** Absolute URL or site-relative path overriding the request-derived canonical */
   canonical?: string
   settings?: SettingsWithTheme | null
@@ -38,9 +44,14 @@ const {
   title,
   description = defaultDescription,
   ogImage,
+  ogType = 'website',
+  publishedTime,
+  jsonLd,
   canonical,
   settings: propsSettings
 } = Astro.props
+
+const json_ld = jsonLd ? serialize_json_ld(jsonLd) : ''
 
 const site_base = get_site_base()
 const canonical_path = safe_relative_path(canonical)
@@ -119,11 +130,12 @@ const nonce = Astro.locals.nonce
     <link rel="icon" type={hiveUsername ? 'image/png' : 'image/svg+xml'} href={faviconUrl} />
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     {ogImage && <meta property="og:image" content={ogImage} />}
+    {ogType === 'article' && publishedTime && <meta property="article:published_time" content={publishedTime} />}
 
     <!-- Twitter -->
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
@@ -131,6 +143,9 @@ const nonce = Astro.locals.nonce
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     {ogImage && <meta name="twitter:image" content={ogImage} />}
+
+    {/* Data block, never executed: no nonce, so the CSP middleware keeps it outside the trusted-script allowlist */}
+    {json_ld && <script is:inline type="application/ld+json" set:html={json_ld} />}
 
     <!-- Theme Color (for mobile browsers) -->
     <meta name="theme-color" content={themeColors.primary} />

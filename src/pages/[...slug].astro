@@ -17,6 +17,7 @@ import { get_default_settings, type SettingsData } from '../components/admin/typ
 import { safe_url } from '../shared/formatters'
 import { VoteButton } from '../components/ui/VoteButton'
 import { renderPostBody } from '../lib/renderer'
+import { build_post_seo } from '../lib/post-seo'
 
 const owner = HIVE_USERNAME.toLowerCase()
 
@@ -71,6 +72,8 @@ function read_tags(post: BridgePost): string[] {
 
 const post = raw_post
 const tags = post ? read_tags(post) : []
+// 404 renders NotFound and 503 has no post, so article SEO only exists for a served post
+const post_seo = post && !not_found ? build_post_seo(post) : null
 const comments_count = post?.children ?? 0
 
 const post_path = `@${encodeURIComponent(author)}/${encodeURIComponent(permlink)}`
@@ -105,6 +108,11 @@ const raw_payout = (raw_post?.payout ?? 0) > 0
   title={`${post?.title || 'Post'} | ${HIVE_USERNAME ? `${HIVE_USERNAME} Blog` : 'Hive Blog'}`}
   canonical={`/${encodeURIComponent(permlink)}`}
   settings={settings}
+  description={post_seo?.description}
+  ogImage={post_seo?.ogImage}
+  ogType={post_seo?.ogType}
+  publishedTime={post_seo?.publishedTime}
+  jsonLd={post_seo?.jsonLd}
 >
   <div class="max-w-3xl mx-auto px-4 py-8">
     <a
