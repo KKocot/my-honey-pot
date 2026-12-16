@@ -9,8 +9,6 @@
 
 import type { ISignatureTransaction } from "@hiveio/wax";
 import KeychainProvider from "@hiveio/wax-signers-keychain";
-import { getOnlineClient, signDigest } from "./hbauth-service";
-import { is_raw_wif, sign_with_wif } from "./wif-signer";
 import { KEYCHAIN_MANAGED_MARKER } from "../components/auth/constants";
 
 /**
@@ -31,6 +29,7 @@ export async function sign_transaction(
     return;
   }
 
+  const { is_raw_wif, sign_with_wif } = await import("./wif-signer");
   if (is_raw_wif(private_key)) {
     const digest = tx.sigDigest;
     const signature = await sign_with_wif(private_key, digest);
@@ -39,6 +38,7 @@ export async function sign_transaction(
   }
 
   // HB-Auth signing (production mode -- key managed in IndexedDB)
+  const { getOnlineClient, signDigest } = await import("./hbauth-service");
   const auth_client = await getOnlineClient();
   const registered_user =
     await auth_client.getRegisteredUserByUsername(username);

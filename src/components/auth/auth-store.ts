@@ -8,7 +8,9 @@ import {
   clear_persisted_session,
   migrate_legacy_storage,
 } from "./auth-persistence";
-import { KEYCHAIN_MANAGED_MARKER } from "./constants";
+import { KEYCHAIN_MANAGED_MARKER, SESSION_TIMEOUT_MS } from "./constants";
+
+export { SESSION_TIMEOUT_MS };
 
 export type LoginType = "hbauth" | "keychain" | "wif";
 
@@ -18,12 +20,6 @@ export interface AuthUser {
   keyType: "posting" | "active";
   loginType: LoginType;
 }
-
-/**
- * Single session length for the app and HB-Auth (ADR 6ac5e13663221e857a3ba929):
- * absolute from login, not extended by activity.
- */
-export const SESSION_TIMEOUT_MS = 20 * 60 * 1000;
 
 const SESSION_CHECK_INTERVAL_MS = 15 * 1000;
 

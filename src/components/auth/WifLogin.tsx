@@ -6,7 +6,6 @@ import {
   EyeIcon,
   EyeOffIcon,
 } from "../admin/editors/LayoutEditor/icons";
-import { is_valid_wif } from "../../lib/wif-signer";
 import { ErrorIcon, KeychainIcon } from "./icons";
 import { is_valid_hive_username } from "./constants";
 
@@ -38,7 +37,7 @@ export function WifLogin(props: WifLoginProps) {
     return !username().trim() || !private_key().trim();
   }
 
-  function handle_wif_login() {
+  async function handle_wif_login() {
     const user = username().trim().toLowerCase();
     const wif = private_key().trim();
 
@@ -54,7 +53,15 @@ export function WifLogin(props: WifLoginProps) {
       return;
     }
 
-    if (!is_valid_wif(wif)) {
+    let wif_signer: typeof import("../../lib/wif-signer");
+    try {
+      wif_signer = await import("../../lib/wif-signer");
+    } catch {
+      setError("Failed to load signing module. Please try again.");
+      return;
+    }
+
+    if (!wif_signer.is_valid_wif(wif)) {
       setError(
         "Invalid WIF format. Private keys start with 5 and are 51 characters"
       );

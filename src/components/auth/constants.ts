@@ -3,6 +3,12 @@
 
 export const KEYCHAIN_MANAGED_MARKER = "__KEYCHAIN_MANAGED__";
 
+/**
+ * Single session length for the app and HB-Auth (ADR 6ac5e13663221e857a3ba929):
+ * absolute from login, not extended by activity.
+ */
+export const SESSION_TIMEOUT_MS = 20 * 60 * 1000;
+
 const HIVE_ACCOUNT_SEGMENT = /^[a-z][a-z0-9-]+[a-z0-9]$/;
 
 /** Mirrors hived `is_valid_account_name`: 3-16 chars, dot-separated segments of >=3 chars. */

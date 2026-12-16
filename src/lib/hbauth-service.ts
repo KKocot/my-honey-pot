@@ -10,7 +10,7 @@ import {
 } from '@hiveio/hb-auth';
 import { HIVE_CHAIN_ID } from './config';
 import { get_current_endpoint } from './node-endpoint';
-import { SESSION_TIMEOUT_MS } from '../components/auth/auth-store';
+import { SESSION_TIMEOUT_MS } from '../components/auth/constants';
 
 // ============================================================================
 // Configuration

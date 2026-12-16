@@ -2,9 +2,7 @@
 // Copyright (C) 2026 Krzysztof Kocot
 
 import { createSignal, Show, For, onMount } from "solid-js";
-import { authenticateUser, getOnlineClient } from "../../lib/hbauth-service";
 import type { OnlineClient, AuthUser as HBAuthUser } from "@hiveio/hb-auth";
-import { HBAUTH_MANAGED_MARKER, is_valid_wif } from "../../lib/wif-signer";
 import { IS_NOT_MAINNET } from "../../lib/config";
 import {
   EyeIcon,
@@ -75,6 +73,7 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
     setInitError(null);
 
     try {
+      const { getOnlineClient } = await import("../../lib/hbauth-service");
       const client = await getOnlineClient();
       setAuthClient(client);
       const users = await client.getRegisteredUsers();
@@ -134,10 +133,19 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
       return;
     }
 
+    let HBAUTH_MANAGED_MARKER: string;
+    try {
+      ({ HBAUTH_MANAGED_MARKER } = await import("../../lib/wif-signer"));
+    } catch {
+      setError("Failed to load signing module. Please try again.");
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
 
     try {
+      const { authenticateUser } = await import("../../lib/hbauth-service");
       const auth_status = await authenticateUser(user, pass, key_type);
       if (!auth_status.ok) {
         throw new Error("Authentication failed");
@@ -191,6 +199,14 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
       return;
     }
 
+    let wif_signer: typeof import("../../lib/wif-signer");
+    try {
+      wif_signer = await import("../../lib/wif-signer");
+    } catch {
+      setError("Failed to load signing module. Please try again.");
+      return;
+    }
+    const { HBAUTH_MANAGED_MARKER, is_valid_wif } = wif_signer;
     if (!is_valid_wif(key)) {
       setError(
         "Invalid WIF format. Private keys start with 5 and are 51 characters"
@@ -214,6 +230,7 @@ export function HBAuthLogin(props: HBAuthLoginProps) {
       setPrivateKey("");
       setError(null);
 
+      const { authenticateUser } = await import("../../lib/hbauth-service");
       const auth_status = await authenticateUser(user, pass, key_type);
       if (auth_status.ok) {
         props.onSuccess?.({
