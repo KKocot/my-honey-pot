@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BridgePost } from '@hiveio/workerbee/blog-logic'
 import { renderPostCard, renderPostCardContent, renderPostsGrid } from '../src/shared/components/post-card/render'
-import { getPostThumbnail, getThumbnailUrl } from '../src/shared/components/post-card/utils'
+import { createPostCardDataFromBridge, getPostThumbnail, getThumbnailUrl } from '../src/shared/components/post-card/utils'
 import type { PostCardData, PostCardSettings, PostsGridSettings } from '../src/shared/components/post-card/types'
 
 const ATTR_RE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?/g
@@ -126,6 +126,27 @@ describe('post-card thumbnail', () => {
   it('escapes a raw malicious thumbnail passed directly in card data', () => {
     const html = renderPostCardContent(card_data({ thumbnail: 'https://x.com/a.png" onerror="alert(1)' }), settings)
     expect(inline_handlers(html)).toEqual([])
+  })
+})
+
+describe('post-card publishedAt', () => {
+  const bridge_created = (created: string) =>
+    createPostCardDataFromBridge({ created, json_metadata: '{}' } as unknown as BridgePost, settings).publishedAt.getTime()
+
+  it.each(['UTC', 'America/New_York', 'Asia/Tokyo'])('parses a zoneless Hive date as UTC in TZ %s', (tz) => {
+    const original_tz = process.env.TZ
+    process.env.TZ = tz
+    try {
+      expect(bridge_created('2026-12-16T10:00:00')).toBe(Date.UTC(2026, 11, 16, 10, 0, 0))
+    } finally {
+      if (original_tz === undefined) delete process.env.TZ
+      else process.env.TZ = original_tz
+    }
+  })
+
+  it('keeps an explicit zone suffix', () => {
+    expect(bridge_created('2026-12-16T10:00:00Z')).toBe(Date.UTC(2026, 11, 16, 10, 0, 0))
+    expect(bridge_created('2026-12-16T10:00:00+02:00')).toBe(Date.UTC(2026, 11, 16, 8, 0, 0))
   })
 })
 

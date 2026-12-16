@@ -54,6 +54,14 @@ export function formatPayout(value: number): string {
   return `$${value.toFixed(2)}`
 }
 
+const TIMEZONE_SUFFIX = /(Z|[+-]\d{2}:?\d{2})$/i
+
+// Hive returns `created` as UTC without a zone suffix; Date would otherwise parse it as local time
+function parse_hive_date(created: string): Date {
+  const value = created.trim()
+  return new Date(TIMEZONE_SUFFIX.test(value) ? value : `${value}Z`)
+}
+
 /**
  * Create normalized post card data from BridgePost (Hive API)
  */
@@ -67,7 +75,7 @@ export function createPostCardDataFromBridge(
     body: post.body,
     thumbnail: getPostThumbnail(post, settings.thumbnailSizePx),
     tags: getPostTags(post, settings.maxTags),
-    publishedAt: new Date(post.created),
+    publishedAt: parse_hive_date(post.created),
     votesCount: post.active_votes?.length ?? 0,
     commentsCount: post.children ?? 0,
     payout: post.payout > 0 ? post.payout : parseFloat(post.pending_payout_value ?? '0') || 0,
